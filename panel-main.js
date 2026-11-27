@@ -61,27 +61,35 @@ function bindFilterEvents() {
   const searchInput = $('#searchInput');
   const clearBtn = $('#searchClear');
 
-  const applyKeyword = debounce(() => {
-    state.ui.keyword = searchInput.value;
-    clearBtn.classList.toggle('show', Boolean(searchInput.value));
+  const applyGlobalKeyword = (value) => {
+    const keyword = value || '';
+    state.ui.keyword = keyword;
+    // 先全局搜索、再在详情里定位是常见流程，因此局部搜索默认继承全局关键字
+    state.ui.localKeyword = keyword;
+    state.ui.localMatchIndex = 0;
+    clearBtn.classList.toggle('show', Boolean(keyword));
+
+    const localInput = $('#localSearchInput');
+    if (localInput) localInput.value = keyword;
+    const localClearBtn = $('#localSearchBar .clear-input');
+    if (localClearBtn) localClearBtn.classList.toggle('show', Boolean(keyword));
+
     scheduleRender();
-  }, 120);
+  };
+
+  const applyKeyword = debounce(() => applyGlobalKeyword(searchInput.value), 120);
 
   searchInput.addEventListener('input', applyKeyword);
   searchInput.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') {
       searchInput.value = '';
-      state.ui.keyword = '';
-      clearBtn.classList.remove('show');
-      scheduleRender();
+      applyGlobalKeyword('');
     }
   });
 
   clearBtn.addEventListener('click', () => {
     searchInput.value = '';
-    state.ui.keyword = '';
-    clearBtn.classList.remove('show');
-    scheduleRender();
+    applyGlobalKeyword('');
     searchInput.focus();
   });
 
@@ -507,14 +515,72 @@ function toggleLocalCase() {
   scheduleRender();
 }
 
+// Ctrl/Cmd+A 只选中光标所在的内容区域，避免选中整个面板里的所有可选文本
+const SELECT_ALL_SCOPE_SELECTOR = [
+  '.json-tree',
+  '.code-block',
+  '.kv-table',
+  '.detail-url',
+  '.note-box',
+  '.hint',
+  '#detailBody',
+  '.detail-head',
+  '#requestList',
+  '.filterbar',
+  '.topbar',
+  '.subbar',
+].join(',');
+
+let lastPointerPosition = null;
+
+function isEditableTarget(target) {
+  return Boolean(target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)));
+}
+
+function selectAllScopeOf(node) {
+  if (!node) return null;
+  const element = node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement;
+  return element ? element.closest(SELECT_ALL_SCOPE_SELECTOR) : null;
+}
+
+function selectAllInCurrentScope(event) {
+  if (!event.ctrlKey && !event.metaKey) return false;
+  if (event.altKey || event.key.toLowerCase() !== 'a') return false;
+  if (isEditableTarget(event.target)) return false;
+
+  const selection = window.getSelection();
+  if (!selection) return false;
+
+  let scope = null;
+  if (lastPointerPosition) {
+    const hovered = document.elementFromPoint(lastPointerPosition.x, lastPointerPosition.y);
+    if (!isEditableTarget(hovered)) scope = selectAllScopeOf(hovered);
+  }
+  if (!scope) scope = selectAllScopeOf(selection.focusNode);
+  if (!scope || !document.contains(scope)) scope = selectAllScopeOf(event.target);
+  if (!scope) return false;
+
+  event.preventDefault();
+  const range = document.createRange();
+  range.selectNodeContents(scope);
+  selection.removeAllRanges();
+  selection.addRange(range);
+  return true;
+}
+
 // Esc 关闭详情（输入框、设置弹窗内不处理，避免与它们自身的 Esc 行为冲突）
 function bindGlobalKeys() {
+  document.addEventListener('mousemove', (event) => {
+    lastPointerPosition = { x: event.clientX, y: event.clientY };
+  }, { passive: true });
+
   document.addEventListener('keydown', (event) => {
+    if (selectAllInCurrentScope(event)) return;
     if (event.key !== 'Escape' || event.defaultPrevented) return;
     const dialog = $('#settingsDialog');
     if (dialog && dialog.open) return;
     const target = event.target;
-    if (target && /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName)) return;
+    if (isEditableTarget(target)) return;
     if (state.selectedId != null) {
       event.preventDefault();
       closeDetail();

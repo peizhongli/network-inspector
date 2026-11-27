@@ -66,16 +66,11 @@ textarea {
 }
 
 .logo {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+  display: block;
   width: 20px;
   height: 20px;
   border-radius: 4px;
-  background: linear-gradient(135deg, #4ea1ff, #7c4dff);
-  color: #fff;
-  font-weight: 700;
-  font-size: 12px;
+  object-fit: contain;
 }
 
 .brand-title {

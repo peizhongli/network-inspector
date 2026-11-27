@@ -50,7 +50,7 @@ const state = {
     customOnly: false,
     method: '',
     status: '',
-    // 响应区局部搜索（与顶部全局关键字完全独立，不影响列表过滤）
+    // 详情内局部搜索（默认继承顶部全局关键字，可独立修改，不影响列表过滤）
     localKeyword: '',
     localMatchIndex: 0,
     // 请求体展示方式：JSON 用 formatted/raw，form-urlencoded 用 table/raw

@@ -176,7 +176,7 @@ function buildResponseTab(req) {
   const mime = contentTypeOf(req);
   const size = Number(rawBody && rawBody.size) || Number(req.size) || 0;
   const threshold = state.settings.parseThresholdBytes;
-  // 局部搜索优先：它与顶部全局关键字完全独立，且不参与列表过滤
+  // 局部搜索优先：默认继承顶部全局关键字，且不参与列表过滤
   const localKw = localSearchKeyword();
   const kw = localKw || (state.ui.secResponse ? cleanKeyword(state.ui.keyword) : '');
 
@@ -279,7 +279,7 @@ function onRequestUpdated(req) {
 // 在模型里初始化展开/偏移状态（见文件上方的 jsonScopeKeys / ensureJsonState）
 
 // ---------------------------------------------------------------- 详情内局部搜索
-// 与顶部全局关键字完全独立：只作用于 Payload / Response / Raw 内容，不影响列表过滤。
+// 默认继承顶部全局关键字，但只作用于 Payload / Response / Raw 内容，不影响列表过滤。
 
 function localSearchKeyword() {
   return cleanKeyword(state.ui.localKeyword);
@@ -381,7 +381,7 @@ function buildLocalSearchBar(req) {
     <span class="local-search-tag">${label}</span>
     <div class="local-search-input">
       <input id="localSearchInput" type="text" spellcheck="false" autocomplete="off"
-             placeholder="与顶部搜索独立，不影响列表过滤" value="${esc(kw)}"${disabled ? ' disabled' : ''}>
+             placeholder="默认同步顶部搜索，不影响列表过滤" value="${esc(kw)}"${disabled ? ' disabled' : ''}>
       <button class="clear-input${kw ? ' show' : ''}" data-local-action="clear" title="清空局部搜索"${disabled ? ' disabled' : ''}>&times;</button>
     </div>
     <button class="toggle${state.ui.caseInsensitive ? ' on' : ''}" data-local-action="case" title="大小写不敏感（与全局搜索同步）">Aa</button>
