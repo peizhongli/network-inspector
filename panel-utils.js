@@ -23,6 +23,8 @@ const state = {
   selectedId: null,
   // 选中请求的快照：即使请求被环形缓冲挤出，详情仍可用它继续渲染
   selectedSnapshot: null,
+  // 选中请求的稳定标识（id + 发起时间），避免新增同 URL 请求时高亮错行
+  selectedKey: null,
   paused: false,
   tabId: null,
   tabs: [],
@@ -50,6 +52,8 @@ const state = {
     customOnly: false,
     method: '',
     status: '',
+    listView: 'list',
+    batchWindowMs: 100,
     // 详情内局部搜索（默认继承顶部全局关键字，可独立修改，不影响列表过滤）
     localKeyword: '',
     localMatchIndex: 0,
@@ -197,6 +201,14 @@ function formatDuration(ms) {
   if (!Number.isFinite(n) || n < 0) return '—';
   if (n < 1000) return `${Math.round(n)} ms`;
   return `${(n / 1000).toFixed(2)} s`;
+}
+
+function formatRequestTime(timestamp) {
+  const n = Number(timestamp);
+  if (!Number.isFinite(n) || n <= 0) return '—';
+  const date = new Date(n);
+  const pad = (value, length) => String(value).padStart(length, '0');
+  return `${pad(date.getHours(), 2)}:${pad(date.getMinutes(), 2)}:${pad(date.getSeconds(), 2)}.${pad(date.getMilliseconds(), 3)}`;
 }
 
 function statusClass(status) {

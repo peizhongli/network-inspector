@@ -190,16 +190,57 @@ function saveSettingsFromForm() {
   toast('设置已保存（注入模式的捕获上限会在新请求中生效）');
 }
 
+function selectRequest(id) {
+  const req = findRequest(id);
+  if (!req) return;
+  state.selectedId = String(id);
+  state.selectedSnapshot = req;
+  state.selectedKey = requestKey(req);
+  state.detailTab = 'headers';
+  setDetailVisible(true);
+  renderAll(true);
+}
+
+function applyListView(view) {
+  const next = view === 'timeline' ? 'timeline' : 'list';
+  state.ui.listView = next;
+  const pane = $('.list-pane');
+  if (pane) pane.dataset.view = next;
+  $$('.view-toggle button').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.view === next);
+  });
+  renderAll(false);
+}
+
 function bindListEvents() {
   $('#requestList').addEventListener('click', (event) => {
     const row = event.target.closest('.request-row');
-    if (!row) return;
-    state.selectedId = row.dataset.id;
-    state.selectedSnapshot = findRequest(row.dataset.id);
-    state.detailTab = 'headers';
-    setDetailVisible(true);
-    renderAll(true);
+    if (row) selectRequest(row.dataset.id);
   });
+
+  $('#timelineChart').addEventListener('click', (event) => {
+    const bar = event.target.closest('.timeline-bar');
+    if (!bar) return;
+    const row = bar.closest('.timeline-row');
+    if (row) selectRequest(row.dataset.reqId);
+  });
+
+  $$('.view-toggle button').forEach((btn) => {
+    btn.addEventListener('click', () => applyListView(btn.dataset.view));
+  });
+
+  const batchInput = $('#batchWindow');
+  if (batchInput) {
+    batchInput.value = state.ui.batchWindowMs;
+    batchInput.addEventListener('change', () => {
+      const value = Number(batchInput.value);
+      state.ui.batchWindowMs = Number.isFinite(value) && value > 0
+        ? Math.min(1000, value)
+        : 100;
+      batchInput.value = state.ui.batchWindowMs;
+      renderAll(false);
+    });
+  }
 }
 
 // ---------------------------------------------------------------- 详情开关 / 分栏拖拽
@@ -213,6 +254,7 @@ function setDetailVisible(visible) {
 function closeDetail() {
   state.selectedId = null;
   state.selectedSnapshot = null;
+  state.selectedKey = null;
   state.ui.localMatchIndex = 0;
   setDetailVisible(false);
   renderAll(true);

@@ -17,8 +17,9 @@ function scheduleRender() {
 }
 
 function renderAll(forceDetail) {
-  renderList();
   const current = selectedRequest();
+  renderList();
+  renderTimeline();
   // 关键字 / URL 范围变化会影响详情内的高亮，需要一并纳入缓存键
   const key = [
     state.selectedId,
@@ -34,7 +35,13 @@ function renderAll(forceDetail) {
   }
 }
 
-function requestRowCells(req, selectedId) {
+function isSelectedRow(req, selectedKey) {
+  return state.selectedKey
+    ? requestKey(req) === state.selectedKey
+    : req.id === selectedKey;
+}
+
+function requestRowCells(req) {
   const match = computeMatch(req);
   const flags = [];
   if (match) {
@@ -47,39 +54,45 @@ function requestRowCells(req, selectedId) {
   if (req.status === 0 || req.error) flags.push('<span class="flag err" title="请求失败">失败</span>');
 
   const size = Number(req.size) || Number(req.respBody && req.respBody.size) || 0;
+  const started = Number(req.startTime);
+  const timeTitle = Number.isFinite(started) && started > 0
+    ? new Date(started).toLocaleString()
+    : '未知发起时间';
   return `<span class="method ${esc(methodClass(req.method))}">${esc(req.method)}</span>
       <span class="status ${statusClass(req.status)}">${req.status || '—'}</span>
       <span class="url-cell" title="${esc(req.url)}">${esc(shortUrl(req.url))}</span>
       <span class="type-cell">${esc(mimeLabel(contentTypeOf(req), req.url))}</span>
       <span class="size-cell">${formatBytes(size)}</span>
+      <span class="start-cell" title="${esc(timeTitle)}">${formatRequestTime(started)}</span>
       <span class="time-cell">${formatDuration(req.duration)}</span>
       <span class="flags-cell">${flags.join('')}</span>`;
 }
 
 // 行内容签名：只有签名变化时才重建该行，其余行原样复用
-function requestRowSignature(req, selectedId) {
+function requestRowSignature(req, selectedKey) {
   const match = computeMatch(req);
   return [
     req.id,
+    requestKey(req),
     req.method,
     req.status,
     req.statusText,
     req.url,
     Number(req.size) || 0,
     req.duration,
-    selectedId === req.id ? '1' : '0',
+    isSelectedRow(req, selectedKey) ? '1' : '0',
     match ? `${match.headers}|${match.url}|${match.payload}|${match.response}` : '-',
     requestHasCustomHeader(req) ? 'c' : '-',
     req.error || '-',
   ].join('|');
 }
 
-function createRequestRow(req, selectedId, signature) {
+function createRequestRow(req, selectedKey, signature) {
   const row = document.createElement('div');
-  row.className = 'request-row' + (req.id === selectedId ? ' selected' : '');
+  row.className = 'request-row' + (isSelectedRow(req, selectedKey) ? ' selected' : '');
   row.dataset.id = req.id;
   row.dataset.sig = signature;
-  row.innerHTML = requestRowCells(req, selectedId);
+  row.innerHTML = requestRowCells(req);
   return row;
 }
 
@@ -94,19 +107,19 @@ function renderList() {
   if (!listNode) return;
 
   const items = visibleRequests();
-  const selectedId = state.selectedId;
+  const selectedKey = state.selectedKey || state.selectedId;
 
   let cursor = listNode.firstElementChild;
   for (const req of items) {
-    const signature = requestRowSignature(req, selectedId);
+    const signature = requestRowSignature(req, selectedKey);
     let row = listRowCache.get(req.id);
     if (!row) {
-      row = createRequestRow(req, selectedId, signature);
+      row = createRequestRow(req, selectedKey, signature);
       listRowCache.set(req.id, row);
     } else if (row.dataset.sig !== signature) {
-      row.className = 'request-row' + (req.id === selectedId ? ' selected' : '');
+      row.className = 'request-row' + (isSelectedRow(req, selectedKey) ? ' selected' : '');
       row.dataset.sig = signature;
-      row.innerHTML = requestRowCells(req, selectedId);
+      row.innerHTML = requestRowCells(req);
     }
     if (row === cursor) {
       cursor = cursor.nextElementSibling;
@@ -136,6 +149,137 @@ function renderList() {
   const countNode = $('#countInfo');
   if (countNode) {
     countNode.textContent = `显示 ${items.length} / 共 ${state.requests.length} 条`;
+  }
+}
+
+function timelineStart(req) {
+  const n = Number(req && req.startTime);
+  return Number.isFinite(n) && n > 0 ? n : 0;
+}
+
+function timelineGroupKey(req) {
+  if (req && req.pageRef) return `p:${req.pageRef}`;
+  if (req && req.frameId !== undefined && req.frameId !== null) return `f:${req.frameId}`;
+  return 'default';
+}
+
+function timelineUrlHue(url) {
+  const text = String(url || '');
+  let hash = 0;
+  for (let i = 0; i < text.length; i += 1) hash = (hash * 31 + text.charCodeAt(i)) % 360;
+  return hash;
+}
+
+function buildTimelineEntries() {
+  const windowMs = Math.max(10, Number(state.ui.batchWindowMs) || 100);
+  const requests = visibleRequests().slice().sort((a, b) =>
+    timelineStart(a) - timelineStart(b) || String(a.id).localeCompare(String(b.id))
+  );
+  const entries = [];
+  const byUrl = new Map();
+  let batch = 0;
+  let lastStart = null;
+  let lastGroup = null;
+
+  for (const req of requests) {
+    const start = timelineStart(req);
+    const duration = Math.max(0, Number(req.duration) || 0);
+    const group = timelineGroupKey(req);
+    if (lastStart === null || group !== lastGroup || start - lastStart > windowMs) {
+      batch += 1;
+      lastGroup = group;
+    }
+    lastStart = start;
+    const entry = {
+      req,
+      start,
+      end: start + duration,
+      batch,
+      hue: timelineUrlHue(req.url),
+      overlap: 0,
+      lateReturn: false,
+    };
+    entries.push(entry);
+    const urlKey = String(req.url || '');
+    if (!byUrl.has(urlKey)) byUrl.set(urlKey, []);
+    byUrl.get(urlKey).push(entry);
+  }
+
+  // 同一 URL：后发起却比此前耗时最长的请求更早结束，视为“后发先回”的潜在竞速信号
+  for (const group of byUrl.values()) {
+    let latestEnd = -Infinity;
+    for (const entry of group) {
+      if (entry.end < latestEnd && entry.start > group[0].start) entry.lateReturn = true;
+      latestEnd = Math.max(latestEnd, entry.end);
+    }
+  }
+
+  for (const entry of entries) {
+    entry.overlap = entries.reduce((count, other) => (
+      other !== entry && other.start < entry.end && entry.start < other.end ? count + 1 : count
+    ), 0);
+  }
+  return { entries, windowMs };
+}
+
+function renderTimeline() {
+  const chart = $('#timelineChart');
+  if (!chart || state.ui.listView !== 'timeline') return;
+
+  const summary = $('#timelineSummary');
+  const { entries } = buildTimelineEntries();
+  if (!entries.length) {
+    chart.innerHTML = '<div class="timeline-empty">暂无请求可展示时间线</div>';
+    if (summary) summary.textContent = '';
+    return;
+  }
+
+  const minStart = Math.min(...entries.map((entry) => entry.start));
+  const maxEnd = Math.max(...entries.map((entry) => entry.end));
+  const span = Math.max(1, maxEnd - minStart);
+  const pad = Math.max(span * 0.02, 1);
+  const axisStart = minStart - pad;
+  const axisSpan = span + pad * 2;
+  const pct = (value) => Math.max(0, Math.min(100, ((value - axisStart) / axisSpan) * 100));
+
+  const ticks = [0, 0.25, 0.5, 0.75, 1].map((ratio) => {
+    const transform = ratio === 0
+      ? ''
+      : ratio === 1 ? ' transform:translateX(-100%);' : ' transform:translateX(-50%);';
+    return `<span style="left:${(ratio * 100).toFixed(2)}%;${transform}">${formatRequestTime(axisStart + axisSpan * ratio)}</span>`;
+  }).join('');
+
+  const selectedKey = state.selectedKey || state.selectedId;
+  const rows = entries.map((entry) => {
+    const left = pct(entry.start);
+    const width = Math.max(0.8, pct(entry.end) - left);
+    const classes = ['timeline-bar'];
+    if (isSelectedRow(entry.req, selectedKey)) classes.push('selected');
+    if (entry.lateReturn) classes.push('late-return');
+    const label = `${entry.req.method || 'GET'} ${shortUrl(entry.req.url)}`;
+    const tip = [
+      `批次 ${entry.batch}`,
+      `${entry.req.method || 'GET'} ${entry.req.url || ''}`,
+      `${formatRequestTime(entry.start)} → ${formatRequestTime(entry.end)}`,
+      `耗时 ${formatDuration(entry.req.duration)} · 状态 ${entry.req.status || '—'}`,
+      entry.overlap ? `与 ${entry.overlap} 条其他请求时间重叠` : '',
+      entry.lateReturn ? '后发先回' : '',
+    ].filter(Boolean).join('\n');
+    return `<div class="timeline-row${entry.batch % 2 ? ' batch-odd' : ''}" data-req-id="${esc(entry.req.id)}">
+      <div class="timeline-row-label">
+        <span class="timeline-method method ${esc(methodClass(entry.req.method))}">${esc(entry.req.method || 'GET')}</span>
+        <span class="timeline-batch">批 ${entry.batch}</span>
+        <span class="timeline-url" title="${esc(label)}">${esc(label)}</span>
+      </div>
+      <div class="timeline-track">
+        <div class="${classes.join(' ')}" style="left:${left.toFixed(3)}%;width:${width.toFixed(3)}%;--bar-hue:${entry.hue}" title="${esc(tip)}"></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  chart.innerHTML = `<div class="timeline-axis"><div class="timeline-axis-label">请求 / 批次</div><div class="timeline-axis-track">${ticks}</div></div>${rows}`;
+  if (summary) {
+    summary.textContent = `${entries.length} 条 · ${entries[entries.length - 1].batch} 批次 · 跨度 ${formatDuration(span)}`;
   }
 }
 

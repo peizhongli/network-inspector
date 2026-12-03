@@ -100,6 +100,7 @@ function harToRequest(entry, id) {
     reqBody: harRequestBody(request.postData),
     respBody,
     contentType: mime,
+    pageRef: entry.pageref || '',
     startTime: Number.isFinite(started) ? started : Date.now(),
     duration: Number.isFinite(duration) ? duration : 0,
     size,
@@ -222,12 +223,20 @@ function clearRequests() {
   state.requests = [];
   state.selectedId = null;
   state.selectedSnapshot = null;
+  state.selectedKey = null;
   state.ui.localMatchIndex = 0;
   scheduleRender();
 }
 
 function findRequest(id) {
   return state.requests.find((item) => item.id === id) || null;
+}
+
+// 选中态用 id + 发起时间定位具体一次调用，而不是只按 URL / id 模糊匹配
+function requestKey(req) {
+  if (!req) return '';
+  const time = Number(req.startTime);
+  return `${req.id}|${Number.isFinite(time) ? time : ''}`;
 }
 
 /**
@@ -240,6 +249,7 @@ function selectedRequest() {
   const live = findRequest(state.selectedId);
   if (live) {
     state.selectedSnapshot = live;
+    state.selectedKey = requestKey(live);
     return live;
   }
   const snapshot = state.selectedSnapshot;
@@ -594,6 +604,7 @@ function applySnapshot(list, paused) {
     } else {
       state.selectedId = null;
       state.selectedSnapshot = null;
+      state.selectedKey = null;
     }
   }
   scheduleRender();
@@ -609,6 +620,7 @@ function subscribeTab(tabId, options) {
     state.requests = [];
     state.selectedId = null;
     state.selectedSnapshot = null;
+    state.selectedKey = null;
     state.ui.localMatchIndex = 0;
   }
   if (injectPort) {

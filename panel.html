@@ -56,13 +56,21 @@
   </div>
 
   <main class="workspace">
-    <section class="list-pane">
+    <section class="list-pane" data-view="list">
+      <div class="list-bar">
+        <span class="list-bar-title">请求</span>
+        <div class="view-toggle">
+          <button type="button" class="active" data-view="list">列表</button>
+          <button type="button" data-view="timeline">时间线</button>
+        </div>
+      </div>
       <div class="list-head">
         <span class="col-method">方法</span>
         <span class="col-status">状态</span>
         <span class="col-url">URL</span>
         <span class="col-type">类型</span>
         <span class="col-size">大小</span>
+        <span class="col-start">请求时间</span>
         <span class="col-time">耗时</span>
         <span class="col-flags">标记</span>
       </div>
@@ -70,6 +78,16 @@
       <div id="listEmpty" class="empty-state">
         暂无请求。<br>
         <span class="muted">DevTools 面板打开后刷新页面；注入模式下请求会随页面实时出现。</span>
+      </div>
+      <div id="timelineView" class="timeline-view">
+        <div class="timeline-toolbar">
+          <span class="timeline-hint">发起顺序 · 同 URL 同色 · 重叠表示并发</span>
+          <label class="batch-window">批次窗口
+            <input id="batchWindow" type="number" min="10" max="1000" step="10" value="100"> ms
+          </label>
+          <span id="timelineSummary" class="timeline-summary"></span>
+        </div>
+        <div id="timelineChart" class="timeline-chart"></div>
       </div>
     </section>
     <div class="splitter" id="splitter" role="separator" aria-orientation="vertical"

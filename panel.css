@@ -355,9 +355,226 @@ body.col-resizing {
 }
 
 
+.list-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 8px;
+  color: var(--text-dim);
+  background: #202021;
+  border-bottom: 1px solid var(--border-soft);
+  flex: 0 0 auto;
+  font-size: 11px;
+}
+
+.view-toggle {
+  display: flex;
+  gap: 3px;
+}
+
+.view-toggle button {
+  padding: 2px 9px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.view-toggle button:hover {
+  color: var(--text);
+  border-color: var(--text-faint);
+}
+
+.view-toggle button.active {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: var(--accent-dim);
+}
+
+.list-pane[data-view="list"] .timeline-view,
+.list-pane[data-view="timeline"] .list-head,
+.list-pane[data-view="timeline"] #requestList,
+.list-pane[data-view="timeline"] #listEmpty {
+  display: none;
+}
+
+.timeline-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.timeline-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 8px;
+  color: var(--text-faint);
+  background: #202021;
+  border-bottom: 1px solid var(--border-soft);
+  flex: 0 0 auto;
+  font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+
+.timeline-hint {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.batch-window {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex: 0 0 auto;
+}
+
+.batch-window input {
+  width: 52px;
+  padding: 1px 4px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--bg-elev);
+  color: var(--text);
+  font-size: 11px;
+}
+
+.timeline-summary {
+  margin-left: auto;
+  flex: 0 0 auto;
+  color: var(--text-dim);
+}
+
+.timeline-chart {
+  flex: 1 1 auto;
+  overflow: auto;
+  min-height: 0;
+}
+
+.timeline-axis,
+.timeline-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 40%) 1fr;
+}
+
+.timeline-axis {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: #202021;
+  border-bottom: 1px solid var(--border-soft);
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.timeline-axis-label {
+  padding: 6px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.timeline-axis-track {
+  position: relative;
+  height: 24px;
+}
+
+.timeline-axis-track span {
+  position: absolute;
+  top: 6px;
+  white-space: nowrap;
+  font-family: var(--mono);
+}
+
+.timeline-row {
+  height: 24px;
+  border-bottom: 1px solid #2a2a2c;
+}
+
+.timeline-row.batch-odd {
+  background: rgba(255, 255, 255, 0.02);
+}
+
+.timeline-row:hover {
+  background: #242428;
+}
+
+.timeline-row-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px;
+  overflow: hidden;
+  font-size: 11px;
+}
+
+.timeline-method {
+  flex: 0 0 auto;
+  font-family: var(--mono);
+  font-weight: 600;
+}
+
+.timeline-batch {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: 10px;
+}
+
+.timeline-url {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--mono);
+  color: #cfcfcf;
+}
+
+.timeline-track {
+  position: relative;
+  background-image: linear-gradient(to right, rgba(255, 255, 255, 0.05) 1px, transparent 1px);
+  background-size: 25% 100%;
+}
+
+.timeline-bar {
+  position: absolute;
+  top: 5px;
+  height: 14px;
+  min-width: 3px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  border-radius: 3px;
+  background: hsl(var(--bar-hue), 70%, 55%);
+  opacity: 0.85;
+  cursor: pointer;
+}
+
+.timeline-bar:hover {
+  opacity: 1;
+  filter: brightness(1.15);
+}
+
+.timeline-bar.selected {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+  opacity: 1;
+}
+
+.timeline-bar.late-return {
+  box-shadow: inset 0 0 0 2px #fff;
+}
+
+.timeline-empty {
+  padding: 16px;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
 .list-head {
   display: grid;
-  grid-template-columns: 58px 52px minmax(100px, 1fr) 64px 68px 70px minmax(60px, auto);
+  grid-template-columns: 58px 52px minmax(90px, 1fr) 64px 68px 84px 70px minmax(60px, auto);
   gap: 4px;
   padding: 5px 8px;
   color: var(--text-faint);
@@ -375,7 +592,7 @@ body.col-resizing {
 
 .request-row {
   display: grid;
-  grid-template-columns: 58px 52px minmax(100px, 1fr) 64px 68px 70px minmax(60px, auto);
+  grid-template-columns: 58px 52px minmax(90px, 1fr) 64px 68px 84px 70px minmax(60px, auto);
   gap: 4px;
   align-items: center;
   padding: 4px 8px;
@@ -429,6 +646,7 @@ body.col-resizing {
 
 .type-cell,
 .size-cell,
+.start-cell,
 .time-cell {
   color: var(--text-dim);
   font-size: 11px;
