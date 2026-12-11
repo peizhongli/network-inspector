@@ -459,6 +459,10 @@ function applySettings(raw) {
   state.settings.maxCaptureBytes = cfg.maxCaptureMB * 1024 * 1024;
   state.settings.extraWhitelist = cfg.extraWhitelist;
   state.settings.blacklist = cfg.blacklist;
+  for (const req of state.requests || []) {
+    req._matchKey = null;
+    req._match = null;
+  }
 }
 
 function loadSettings() {

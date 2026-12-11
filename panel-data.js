@@ -136,6 +136,9 @@ function ensureBody(req) {
       settled = true;
       req.respBody = body;
       req._bodyState = bodyState;
+      // 响应体从 deferred 变为 ready 后，之前的“0 命中”结果必须作废。
+      req._matchKey = null;
+      req._match = null;
       resolve(body);
       if (typeof onRequestUpdated === 'function') onRequestUpdated(req);
     };
@@ -310,12 +313,25 @@ function requestPayloadText(req) {
   return lines.join('\n');
 }
 
+/** 响应搜索语料：原始文本 + JSON 格式化文本，和详情树展示保持一致 */
+function responseSearchText(text) {
+  const raw = text || '';
+  if (!raw) return '';
+  const parsed = jsonParse(raw);
+  if (!parsed.ok) return raw;
+  try {
+    return `${raw}\n${JSON.stringify(parsed.value, null, 2)}`;
+  } catch (err) {
+    return raw;
+  }
+}
+
 function requestResponseText(req) {
   const body = req.respBody;
   if (!body) return '';
-  if (body.kind === 'text') return body.text || '';
+  if (body.kind === 'text') return responseSearchText(body.text);
   if (body.kind === 'base64' && isTextualMime(body.mimeType || req.contentType)) {
-    return base64ToText(body.data || '');
+    return responseSearchText(base64ToText(body.data || ''));
   }
   return '';
 }
@@ -370,6 +386,11 @@ function computeMatch(req) {
     keyword,
     state.ui.caseInsensitive ? 'i' : 's',
     state.ui.secHeaders, state.ui.secUrl, state.ui.secPayload, state.ui.secResponse,
+    // 响应体异步加载、阈值变化都会改变可搜索语料，必须让旧缓存失效。
+    state.settings.parseThresholdBytes,
+    req._bodyState || '',
+    (req.respBody && req.respBody.kind) || '',
+    (req.respBody && req.respBody.capturedBytes) || 0,
   ].join('|');
   if (req._matchKey === cacheKey && req._match) return req._match;
 

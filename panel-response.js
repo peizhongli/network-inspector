@@ -15,11 +15,12 @@ function isPlainContainer(value) {
 }
 
 function jsonPrimitiveHtml(value, keyword) {
-  if (value === null) return '<span class="jn-value-null">null</span>';
+  // null 也是可检索的字面量；树视图里的引号属于展示内容，必须一并交给高亮逻辑，
+  // 否则搜索 `"null"` 时看到的 `"null"` 实际参与匹配的只有内层 null。
+  if (value === null) return `<span class="jn-value-null">${highlightHtml('null', keyword)}</span>`;
   if (typeof value === 'string') {
-    const shown = value.length > 100 ? value.slice(0, 100) : value;
-    const tail = value.length > 100 ? '…' : '';
-    return `<span class="jn-value-string">"${highlightHtml(shown, keyword)}${tail}"</span>`;
+    const shown = value.length > 100 ? value.slice(0, 100) + '…' : value;
+    return `<span class="jn-value-string">${highlightHtml(JSON.stringify(shown), keyword)}</span>`;
   }
   if (typeof value === 'number') return `<span class="jn-value-number">${value}</span>`;
   if (typeof value === 'boolean') return `<span class="jn-value-boolean">${value}</span>`;
@@ -262,11 +263,15 @@ function buildResponseTab(req) {
 function onRequestUpdated(req) {
   if (!req) return;
   // 快照合并可能替换了请求对象实例，这里把最新的响应体同步到列表中的实时对象
+  req._matchKey = null;
+  req._match = null;
   const live = findRequest(req.id);
   if (live && live !== req) {
     live.respBody = req.respBody;
     live._bodyState = req._bodyState;
     live._entry = live._entry || req._entry;
+    live._matchKey = null;
+    live._match = null;
   }
   if (state.selectedId === req.id) {
     renderDetail();
@@ -293,8 +298,11 @@ function localTextHit(text, keyword) {
 }
 
 function localPrimitiveHit(value, keyword) {
-  if (value === null || value === undefined) return false;
-  if (typeof value === 'string') return localTextHit(value, keyword);
+  // null 需要像普通字面量一样参与搜索；字符串同时匹配内层值和带引号的展示形式。
+  if (value === null || value === undefined) return localTextHit(String(value), keyword);
+  if (typeof value === 'string') {
+    return localTextHit(value, keyword) || localTextHit(JSON.stringify(value), keyword);
+  }
   if (typeof value === 'number' || typeof value === 'boolean') return localTextHit(String(value), keyword);
   return false;
 }
